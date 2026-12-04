@@ -34,6 +34,18 @@ var (
 		Help:      "Number of nodes where image prefetching has failed for this ImagePrefetch",
 	}, []string{labelNamespace, labelImagePrefetch})
 
+	CreatedTimestampVec = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Namespace: metricsNamespace,
+		Name:      "imageprefetch_created_timestamp_seconds",
+		Help:      "Unix timestamp when the ImagePrefetch resource was created",
+	}, []string{labelNamespace, labelImagePrefetch})
+
+	ReadyLastTransitionTimestampVec = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Namespace: metricsNamespace,
+		Name:      "imageprefetch_ready_last_transition_timestamp_seconds",
+		Help:      "Unix timestamp of the last transition of the Ready condition of the ImagePrefetch resource",
+	}, []string{labelNamespace, labelImagePrefetch})
+
 	ImageInfoVec = prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Namespace: metricsNamespace,
 		Name:      "nodeimageset_image_info",
@@ -57,6 +69,8 @@ func Register(registry prometheus.Registerer) {
 	registry.MustRegister(ReadyVec)
 	registry.MustRegister(ImagePulledNodesVec)
 	registry.MustRegister(ImagePullFailedNodesVec)
+	registry.MustRegister(CreatedTimestampVec)
+	registry.MustRegister(ReadyLastTransitionTimestampVec)
 	registry.MustRegister(ImageInfoVec)
 	registry.MustRegister(ImageSizeBytesVec)
 	registry.MustRegister(ImagePrefetchDurationSecondsVec)

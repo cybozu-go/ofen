@@ -8,6 +8,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -24,6 +25,7 @@ import (
 	ofenv1 "github.com/cybozu-go/ofen/api/v1"
 	ofenv1apply "github.com/cybozu-go/ofen/internal/applyconfigurations/api/v1"
 	"github.com/cybozu-go/ofen/internal/constants"
+	"github.com/cybozu-go/ofen/internal/metrics"
 )
 
 const (
@@ -1259,5 +1261,45 @@ var _ = Describe("newCondition", func() {
 	It("should set the last transition time if the condition does not exist", func() {
 		condition := newCondition(current, ofenv1.ConditionNoImagePullFailed, metav1.ConditionTrue, "NoImagePullFailed", "No nodes have failed to pull the image")
 		Expect(condition.LastTransitionTime.After(lastTransitionTime.Time)).To(BeTrue())
+	})
+})
+
+var _ = Describe("ImagePrefetch metrics", func() {
+	It("should expose the creation timestamp and the last transition timestamp of the Ready condition", func() {
+		createdAt := metav1.NewTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+		readyAt := metav1.NewTime(time.Date(2026, 1, 1, 0, 3, 0, 0, time.UTC))
+		imgPrefetch := &ofenv1.ImagePrefetch{
+			ObjectMeta: metav1.ObjectMeta{
+				Namespace:         "metrics-test",
+				Name:              "metrics-test",
+				CreationTimestamp: createdAt,
+			},
+		}
+		r := &ImagePrefetchReconciler{}
+
+		By("not exposing the last transition timestamp before the Ready condition is set")
+		r.setMetrics(imgPrefetch)
+		Expect(testutil.ToFloat64(metrics.CreatedTimestampVec.WithLabelValues("metrics-test", "metrics-test"))).
+			To(Equal(float64(createdAt.Unix())))
+		Expect(metrics.ReadyLastTransitionTimestampVec.DeleteLabelValues("metrics-test", "metrics-test")).To(BeFalse())
+
+		By("exposing the last transition timestamp of the Ready condition")
+		imgPrefetch.Status.Conditions = []metav1.Condition{
+			{
+				Type:               ofenv1.ConditionReady,
+				Status:             metav1.ConditionTrue,
+				Reason:             "ImagePrefetchReady",
+				LastTransitionTime: readyAt,
+			},
+		}
+		r.setMetrics(imgPrefetch)
+		Expect(testutil.ToFloat64(metrics.ReadyVec.WithLabelValues("metrics-test", "metrics-test"))).To(Equal(1.0))
+		Expect(testutil.ToFloat64(metrics.ReadyLastTransitionTimestampVec.WithLabelValues("metrics-test", "metrics-test"))).
+			To(Equal(float64(readyAt.Unix())))
+
+		By("removing the metrics")
+		r.removeMetrics(imgPrefetch)
+		Expect(metrics.CreatedTimestampVec.DeleteLabelValues("metrics-test", "metrics-test")).To(BeFalse())
+		Expect(metrics.ReadyLastTransitionTimestampVec.DeleteLabelValues("metrics-test", "metrics-test")).To(BeFalse())
 	})
 })
