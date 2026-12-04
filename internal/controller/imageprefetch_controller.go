@@ -525,10 +525,16 @@ func calculateStatus(selectNodes []string, nodeImageSets *ofenv1.NodeImageSetLis
 }
 
 func (r *ImagePrefetchReconciler) setMetrics(imgPrefetch *ofenv1.ImagePrefetch) {
-	if meta.IsStatusConditionTrue(imgPrefetch.Status.Conditions, ofenv1.ConditionReady) {
+	readyCondition := meta.FindStatusCondition(imgPrefetch.Status.Conditions, ofenv1.ConditionReady)
+	if readyCondition != nil && readyCondition.Status == metav1.ConditionTrue {
 		metrics.ReadyVec.WithLabelValues(imgPrefetch.Namespace, imgPrefetch.Name).Set(1)
 	} else {
 		metrics.ReadyVec.WithLabelValues(imgPrefetch.Namespace, imgPrefetch.Name).Set(0)
+	}
+
+	metrics.CreatedTimestampVec.WithLabelValues(imgPrefetch.Namespace, imgPrefetch.Name).Set(float64(imgPrefetch.CreationTimestamp.Unix()))
+	if readyCondition != nil {
+		metrics.ReadyLastTransitionTimestampVec.WithLabelValues(imgPrefetch.Namespace, imgPrefetch.Name).Set(float64(readyCondition.LastTransitionTime.Unix()))
 	}
 
 	metrics.ImagePulledNodesVec.WithLabelValues(imgPrefetch.Namespace, imgPrefetch.Name).Set(float64(imgPrefetch.Status.ImagePulledNodes))
@@ -539,6 +545,8 @@ func (r *ImagePrefetchReconciler) removeMetrics(imgPrefetch *ofenv1.ImagePrefetc
 	metrics.ReadyVec.DeleteLabelValues(imgPrefetch.Namespace, imgPrefetch.Name)
 	metrics.ImagePulledNodesVec.DeleteLabelValues(imgPrefetch.Namespace, imgPrefetch.Name)
 	metrics.ImagePullFailedNodesVec.DeleteLabelValues(imgPrefetch.Namespace, imgPrefetch.Name)
+	metrics.CreatedTimestampVec.DeleteLabelValues(imgPrefetch.Namespace, imgPrefetch.Name)
+	metrics.ReadyLastTransitionTimestampVec.DeleteLabelValues(imgPrefetch.Namespace, imgPrefetch.Name)
 }
 
 // SetupWithManager sets up the controller with the Manager.
